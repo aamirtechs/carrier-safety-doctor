@@ -1,0 +1,4 @@
+carrier,mc_number,operation_type,unsafe_driving,hos_compliance,crash_indicator,vehicle_maintenance,driver_fitness,controlled_substances,hazmat_compliance,safety_rating,inspections,oos_rate,crashes,snapshot_date
+Blue Ridge Freight,MC123456,general,30,25,20,40,15,5,,Satisfactory,42,12.5,1,2026-11-01
+Sunshine State Tours,MC456789,passenger,40,35,20,50,30,10,,Satisfactory,28,9.0,0,2026-11-01
+Prairie Hauling Co,MC678901,general,20,15,10,25,10,5,,Not Rated,33,8.0,0,2026-11-01

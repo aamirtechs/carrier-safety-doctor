@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "carrier-safety-doctor"
+version = "1.0.0"
+description = "Audit a carrier safety snapshot CSV export against FMCSA intervention thresholds and broker vetting rules"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+
+[project.scripts]
+carrier-safety-doctor = "carrier_safety_doctor:main_entry"
+
+[tool.setuptools]
+py-modules = ["carrier_safety_doctor"]

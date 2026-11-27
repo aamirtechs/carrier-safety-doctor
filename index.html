@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carrier Safety Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Carrier Safety Doctor</h1><p>Audit a carrier safety snapshot CSV export against FMCSA intervention thresholds and broker vetting rules.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the carrier safety snapshot CSV</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a carrier safety snapshot CSV here, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-oos">OOS limit % <span class="hint">(--oos-limit)</span></label><input type="number" id="opt-oos" step="any" value="20"></div>
+<div><label for="opt-mininsp">Min inspections <span class="hint">(--min-inspections)</span></label><input type="number" id="opt-mininsp" step="1" value="5"></div>
+<div><label for="opt-stale">Stale days <span class="hint">(--stale-days)</span></label><input type="number" id="opt-stale" step="1" value="90"></div>
+<div><label for="opt-asof">As of date <span class="hint">(--as-of, blank means today)</span></label><input type="text" id="opt-asof" placeholder="2026-11-18"></div>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/carrier-safety-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of carrier_safety_doctor.py. No DOM access in this block.
+var THRESHOLDS = {
+  general: { high: 65, other: 80 },
+  hazmat: { high: 60, other: 75 },
+  passenger: { high: 50, other: 65 }
+};
+var HIGH_PRIORITY = ["unsafe_driving", "hos_compliance", "crash_indicator"];
+var BASICS = [
+  ["unsafe_driving", "Unsafe Driving"],
+  ["hos_compliance", "HOS Compliance"],
+  ["crash_indicator", "Crash Indicator"],
+  ["vehicle_maintenance", "Vehicle Maintenance"],
+  ["driver_fitness", "Driver Fitness"],
+  ["controlled_substances", "Controlled Substances"],
+  ["hazmat_compliance", "Hazmat Compliance"]
+];
+var BASIC_COLUMNS = {
+  unsafe_driving: ["unsafe_driving", "unsafe", "unsafe_driving_percentile"],
+  hos_compliance: ["hos_compliance", "hos", "hos_compliance_percentile"],
+  crash_indicator: ["crash_indicator", "crash", "crash_indicator_percentile"],
+  vehicle_maintenance: ["vehicle_maintenance", "vehicle", "vehicle_maintenance_percentile"],
+  driver_fitness: ["driver_fitness", "fitness", "driver_fitness_percentile"],
+  controlled_substances: ["controlled_substances", "controlled", "controlled_substances_percentile"],
+  hazmat_compliance: ["hazmat_compliance", "hazmat", "hazmat_compliance_percentile"]
+};
+var OPERATION_ALIASES = {
+  "general": "general", "general freight": "general",
+  "hazmat": "hazmat", "hm": "hazmat",
+  "passenger": "passenger", "passenger carrier": "passenger"
+};
+var VALID_RATINGS = ["satisfactory", "conditional", "unsatisfactory", "none", "not rated", "unrated"];
+function F(carrier, rule, severity, message, rowIndex) {
+  return { carrier: carrier, rule: rule, severity: severity, message: message, rowIndex: rowIndex === undefined ? null : rowIndex };
+}
+function findingStr(f) {
+  return f.severity.toUpperCase() + " [" + f.rule + "] " + f.carrier + ": " + f.message;
+}
+function fmtPct(v) {
+  if (v === null || v === undefined) return "n/a";
+  if (Number.isInteger(v)) return String(v);
+  return String(parseFloat(v.toFixed(10)));
+}
+function fmtInt(v) {
+  if (v === null || v === undefined) return "n/a";
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function pyRepr(v) {
+  if (v === null || v === undefined) return "None";
+  if (typeof v === "string") {
+    var esc = v.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t");
+    if (v.indexOf("'") >= 0 && v.indexOf('"') < 0) return '"' + esc + '"';
+    return "'" + esc.replace(/'/g, "\\'") + "'";
+  }
+  return String(v);
+}
+function parseCsvRows(text) {
+  var rows = [], row = [], field = "", inQuotes = false, i, ch;
+  text = String(text).replace(/^\uFEFF/, "");
+  for (i = 0; i < text.length; i++) {
+    ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\r") { /* handled by \n */ }
+    else if (ch === "\n") { row.push(field); field = ""; rows.push(row); row = []; }
+    else field += ch;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+function findColumn(header, names) {
+  for (var i = 0; i < names.length; i++) if (header.indexOf(names[i]) >= 0) return names[i];
+  return null;
+}
+function cellsOf(header, row) {
+  var cells = {};
+  for (var i = 0; i < header.length; i++) cells[header[i]] = (row[i] === undefined ? "" : row[i]).trim();
+  return cells;
+}
+function rowIsBlank(row) {
+  return row.length === 0 || row.every(function (c) { return c.trim() === ""; });
+}
+function parseNumber(text) {
+  // Returns {value, valid, empty} mirroring parse_number.
+  if (text === null || text === undefined) return { value: null, valid: true, empty: true };
+  var raw = String(text).trim().split("$").join("").split(",").join("");
+  if (!raw) return { value: null, valid: true, empty: true };
+  if (!/^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?$/.test(raw)) return { value: null, valid: false, empty: false };
+  var value = parseFloat(raw);
+  if (isNaN(value) || value < 0) return { value: null, valid: false, empty: false };
+  return { value: value, valid: true, empty: false };
+}
+function parsePercentile(text) {
+  var parsed = parseNumber(text);
+  if (!parsed.valid || parsed.empty || parsed.value === null) return parsed;
+  if (parsed.value > 100) return { value: null, valid: false, empty: false };
+  return parsed;
+}
+function parseCount(text) {
+  var parsed = parseNumber(text);
+  if (!parsed.valid || parsed.empty || parsed.value === null) return parsed;
+  if (!Number.isInteger(parsed.value)) return { value: null, valid: false, empty: false };
+  return parsed;
+}
+function daysFromCivil(y, mo, d) { return Math.floor(Date.UTC(y, mo - 1, d) / 86400000); }
+function isoDate(days) {
+  var dt = new Date(days * 86400000);
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  return dt.getUTCFullYear() + "-" + p2(dt.getUTCMonth() + 1) + "-" + p2(dt.getUTCDate());
+}
+function parseDate(text) {
+  // Returns days since epoch, or null.
+  if (text === null || text === undefined) return null;
+  var raw = String(text).trim();
+  if (!raw) return null;
+  var m, y, mo, d, chk;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(raw))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+  } else if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw))) {
+    d = +m[1]; mo = +m[2]; y = +m[3];
+  } else return null;
+  chk = new Date(Date.UTC(y, mo - 1, d));
+  if (chk.getUTCFullYear() !== y || chk.getUTCMonth() !== mo - 1 || chk.getUTCDate() !== d) return null;
+  return daysFromCivil(y, mo, d);
+}
+function parseAsOf(text) {
+  // Returns {days, str} or null when unreadable. Blank means now (UTC).
+  if (text === null || text === undefined || String(text).trim() === "") {
+    var now = new Date();
+    var days = daysFromCivil(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
+    return { days: days, str: isoDate(days) };
+  }
+  var raw = String(text).trim();
+  var days2 = parseDate(raw);
+  if (days2 !== null) return { days: days2, str: isoDate(days2) };
+  var m = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ]\d{1,2}:\d{2}/.exec(raw);
+  if (m) {
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var chk = new Date(Date.UTC(y, mo - 1, d));
+    if (chk.getUTCFullYear() === y && chk.getUTCMonth() === mo - 1 && chk.getUTCDate() === d) {
+      var dd = daysFromCivil(y, mo, d);
+      return { days: dd, str: isoDate(dd) };
+    }
+  }
+  return null;
+}
+function normalizeMc(text) {
+  var raw = String(text).trim().toUpperCase();
+  if (raw.indexOf("MC") === 0) raw = raw.slice(2);
+  return raw.replace(/[^0-9]/g, "");
+}
+function normalizeOperation(text) {
+  if (text === null || text === undefined) return null;
+  var key = String(text).trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(OPERATION_ALIASES, key) ? OPERATION_ALIASES[key] : null;
+}
+function parseRecords(text, asOf, staleDays) {
+  var findings = [], records = [];
+  var rows = parseCsvRows(text);
+  if (!rows.length) throw new Error("input is empty, no header row found");
+  var header = rows[0].map(function (n) { return n.trim(); });
+  var carrierCol = findColumn(header, ["carrier", "carrier_name", "name", "company"]);
+  if (carrierCol === null) throw new Error("input has no carrier column (header is: " + header.join(", ") + ")");
+  var mcCol = findColumn(header, ["mc_number", "mc", "mc_no", "mc_num"]);
+  if (mcCol === null) throw new Error("input has no MC number column (header is: " + header.join(", ") + ")");
+  var operationCol = findColumn(header, ["operation_type", "operation", "carrier_type", "type"]);
+  var basicCols = {};
+  BASICS.forEach(function (spec) { basicCols[spec[0]] = findColumn(header, BASIC_COLUMNS[spec[0]]); });
+  var ratingCol = findColumn(header, ["safety_rating", "rating"]);
+  var inspectionsCol = findColumn(header, ["inspections", "inspection_count", "total_inspections"]);
+  var oosCol = findColumn(header, ["oos_rate", "out_of_service_rate", "oos"]);
+  var crashesCol = findColumn(header, ["crashes", "reportable_crashes", "crashes_24mo", "crashes_24_months"]);
+  var snapshotCol = findColumn(header, ["snapshot_date", "date", "as_of_date"]);
+  var seenMc = {};
+  for (var i = 1; i < rows.length; i++) {
+    var row = rows[i], lineNumber = i + 1;
+    if (rowIsBlank(row)) continue;
+    if (row.length !== header.length) {
+      findings.push(F("row " + lineNumber, "malformed-row", "error",
+        "row has " + row.length + " fields but the header has " + header.length + ", so the row was skipped"));
+      continue;
+    }
+    var cells = cellsOf(header, row);
+    var mcRaw = cells[mcCol];
+    if (!mcRaw) {
+      findings.push(F("row " + lineNumber, "empty-mc", "error",
+        "row has no MC number, so the row was skipped"));
+      continue;
+    }
+    var mcKey = normalizeMc(mcRaw);
+    if (!mcKey) {
+      findings.push(F("row " + lineNumber, "empty-mc", "error",
+        "MC number " + pyRepr(mcRaw) + " has no digits, so the row was skipped"));
+      continue;
+    }
+    var rowIndex = records.length;
+    var record = { carrier: cells[carrierCol], mc: mcRaw, mcKey: mcKey, operation: null,
+      operationRaw: "", basics: {}, rating: null, ratingRaw: "",
+      inspections: null, oosRate: null, crashes: null,
+      snapshotDate: null, snapshotRaw: "", line: lineNumber };
+    if (Object.prototype.hasOwnProperty.call(seenMc, mcKey)) {
+      findings.push(F(mcRaw, "duplicate-mc", "error",
+        "MC number " + mcRaw + " already appears for " + seenMc[mcKey] +
+        ", so the same carrier may be counted twice", rowIndex));
+    } else seenMc[mcKey] = cells[carrierCol] || mcRaw;
+    if (operationCol !== null) {
+      var opRaw = cells[operationCol];
+      record.operationRaw = opRaw;
+      if (opRaw) {
+        var normalized = normalizeOperation(opRaw);
+        if (normalized === null) {
+          findings.push(F(mcRaw, "invalid-operation-type", "error",
+            "operation type " + pyRepr(opRaw) + " is not general, hazmat, or passenger, so the general thresholds are used", rowIndex));
+          record.operation = "general";
+        } else record.operation = normalized;
+      } else record.operation = "general";
+    } else record.operation = "general";
+    BASICS.forEach(function (spec) {
+      var field = spec[0], label = spec[1], col = basicCols[field];
+      if (col === null) { record.basics[field] = null; return; }
+      var parsed = parsePercentile(cells[col]);
+      if (!parsed.valid) {
+        findings.push(F(mcRaw, "invalid-percentile", "error",
+          label + " percentile " + pyRepr(cells[col]) + " is not a number from 0 to 100", rowIndex));
+      } else record.basics[field] = parsed.value;
+    });
+    if (ratingCol !== null) {
+      var ratingRaw = cells[ratingCol];
+      record.ratingRaw = ratingRaw;
+      if (ratingRaw) {
+        var ratingNorm = ratingRaw.trim().toLowerCase();
+        if (VALID_RATINGS.indexOf(ratingNorm) < 0) {
+          findings.push(F(mcRaw, "invalid-rating", "error",
+            "safety rating " + pyRepr(ratingRaw) + " is not Satisfactory, Conditional, Unsatisfactory, None, or Not Rated", rowIndex));
+        } else record.rating = ratingNorm;
+      }
+    }
+    if (inspectionsCol !== null) {
+      var insp = parseCount(cells[inspectionsCol]);
+      if (!insp.valid) {
+        findings.push(F(mcRaw, "invalid-number", "error",
+          "inspections " + pyRepr(cells[inspectionsCol]) + " is not a valid non-negative whole number", rowIndex));
+      } else record.inspections = insp.value;
+    }
+    if (oosCol !== null) {
+      var oos = parsePercentile(cells[oosCol]);
+      if (!oos.valid) {
+        findings.push(F(mcRaw, "invalid-number", "error",
+          "out-of-service rate " + pyRepr(cells[oosCol]) + " is not a number from 0 to 100", rowIndex));
+      } else record.oosRate = oos.value;
+    }
+    if (crashesCol !== null) {
+      var cr = parseCount(cells[crashesCol]);
+      if (!cr.valid) {
+        findings.push(F(mcRaw, "invalid-number", "error",
+          "crashes " + pyRepr(cells[crashesCol]) + " is not a valid non-negative whole number", rowIndex));
+      } else record.crashes = cr.value;
+    }
+    if (snapshotCol !== null) {
+      var snapRaw = cells[snapshotCol];
+      record.snapshotRaw = snapRaw;
+      if (snapRaw) {
+        var parsedDate = parseDate(snapRaw);
+        if (parsedDate === null) {
+          findings.push(F(mcRaw, "invalid-date", "error",
+            "snapshot date " + pyRepr(snapRaw) + " is not a readable date (use 2026-11-01)", rowIndex));
+        } else record.snapshotDate = parsedDate;
+      }
+    }
+    records.push(record);
+  }
+  return { records: records, findings: findings };
+}
+function thresholdFor(operation, basic) {
+  var group = HIGH_PRIORITY.indexOf(basic) >= 0 ? "high" : "other";
+  return THRESHOLDS[operation][group];
+}
+function audit(records, asOf, oosLimit, minInspections, staleDays) {
+  var findings = [];
+  var asOfDays = asOf.days;
+  records.forEach(function (row, rowIndex) {
+    var mc = row.mc, name = row.carrier || mc;
+    var operation = row.operation || "general";
+    BASICS.forEach(function (spec) {
+      var field = spec[0], label = spec[1];
+      var value = row.basics[field];
+      if (value === null || value === undefined) return;
+      var threshold = thresholdFor(operation, field);
+      if (value >= threshold) {
+        findings.push(F(mc, "basic-threshold", "error",
+          label + " percentile " + fmtPct(value) + " is at or above the " + fmtPct(threshold) +
+          " intervention threshold for " + operation + " carriers (" + name + ")", rowIndex));
+      }
+    });
+    if (row.rating === "conditional" || row.rating === "unsatisfactory") {
+      var cap = row.rating.charAt(0).toUpperCase() + row.rating.slice(1);
+      findings.push(F(mc, "safety-rating", "error",
+        "safety rating is " + cap + ", so the carrier is held for vetting (" + name + ")", rowIndex));
+    }
+    if (row.oosRate !== null && row.oosRate !== undefined && row.oosRate > oosLimit) {
+      findings.push(F(mc, "high-oos-rate", "warning",
+        "out-of-service rate " + fmtPct(row.oosRate) + "% is above the " + fmtPct(oosLimit) + "% limit (" + name + ")", rowIndex));
+    }
+    if (row.inspections !== null && row.inspections !== undefined && row.inspections < minInspections) {
+      findings.push(F(mc, "too-few-inspections", "warning",
+        "only " + fmtInt(row.inspections) + " inspections on record, below the " + minInspections +
+        " needed to score the carrier reliably (" + name + ")", rowIndex));
+    }
+    if (row.snapshotDate !== null && row.snapshotDate !== undefined) {
+      if (row.snapshotDate > asOfDays) {
+        findings.push(F(mc, "future-snapshot", "warning",
+          "snapshot date " + isoDate(row.snapshotDate) + " is after the as-of date " + asOf.str +
+          ", so the snapshot is from the future (" + name + ")", rowIndex));
+      } else if (asOfDays - row.snapshotDate > staleDays) {
+        findings.push(F(mc, "stale-snapshot", "warning",
+          "snapshot date " + isoDate(row.snapshotDate) + " is " + (asOfDays - row.snapshotDate) +
+          " days old, past the " + staleDays + "-day vetting window (" + name + ")", rowIndex));
+      }
+    }
+  });
+  return findings;
+}
+function padRight(s, w) { s = String(s); while (s.length < w) s += " "; return s; }
+function padLeft(s, w) { s = String(s); while (s.length < w) s = " " + s; return s; }
+window.runTool = function (inputText, options) {
+  options = options || {};
+  var oosLimit = parseFloat(options.oosLimit === undefined || options.oosLimit === "" ? "20" : String(options.oosLimit));
+  var minInspections = parseInt(options.minInspections === undefined || options.minInspections === "" ? "5" : String(options.minInspections), 10);
+  var staleDays = parseInt(options.staleDays === undefined || options.staleDays === "" ? "90" : String(options.staleDays), 10);
+  if (isNaN(oosLimit) || oosLimit < 0 || oosLimit > 100) return "ERROR: --oos-limit must be a number from 0 to 100\n";
+  if (isNaN(minInspections) || minInspections < 0) return "ERROR: --min-inspections must be a whole number of at least 0\n";
+  if (isNaN(staleDays) || staleDays < 0) return "ERROR: --stale-days must be a whole number of at least 0\n";
+  var asOf = parseAsOf(options.asOf);
+  if (asOf === null) return "ERROR: --as-of " + pyRepr(options.asOf) + " is not a readable date\n";
+  var parsed;
+  try { parsed = parseRecords(inputText || "", asOf, staleDays); }
+  catch (e) { return "ERROR: " + e.message + "\n"; }
+  var records = parsed.records;
+  var findings = parsed.findings.concat(audit(records, asOf, oosLimit, minInspections, staleDays));
+  var errors = findings.filter(function (f) { return f.severity === "error"; }).length;
+  var warnings = findings.length - errors;
+  var totalInspections = 0, totalCrashes = 0;
+  records.forEach(function (r) {
+    if (r.inspections !== null && r.inspections !== undefined) totalInspections += r.inspections;
+    if (r.crashes !== null && r.crashes !== undefined) totalCrashes += r.crashes;
+  });
+  var verdicts = records.map(function (row, rowIndex) {
+    var e = findings.filter(function (f) { return f.rowIndex === rowIndex && f.severity === "error"; }).length;
+    var w = findings.filter(function (f) { return f.rowIndex === rowIndex && f.severity === "warning"; }).length;
+    return { carrier: row.carrier, mc: row.mc, operationType: row.operation || "general",
+      verdict: e > 0 ? "HOLD" : (w > 0 ? "CAUTION" : "PASS"), errors: e, warnings: w };
+  });
+  var hold = verdicts.filter(function (v) { return v.verdict === "HOLD"; }).length;
+  var caution = verdicts.filter(function (v) { return v.verdict === "CAUTION"; }).length;
+  var pass = verdicts.filter(function (v) { return v.verdict === "PASS"; }).length;
+  var lines = findings.map(findingStr);
+  lines.push("");
+  lines.push("Carriers: " + records.length + ", findings: " + findings.length +
+    ", errors: " + errors + ", warnings: " + warnings);
+  lines.push("HOLD: " + hold + ", CAUTION: " + caution + ", PASS: " + pass);
+  lines.push("Total inspections: " + fmtInt(totalInspections) +
+    ", total reportable crashes (24 months): " + fmtInt(totalCrashes));
+  lines.push("");
+  lines.push("Per-carrier verdicts:");
+  lines.push(padRight("carrier", 28) + " " + padRight("mc", 10) + " " + padRight("type", 10) +
+    " " + padRight("verdict", 8) + " " + padLeft("errors", 6) + " " + padLeft("warnings", 8));
+  verdicts.forEach(function (entry) {
+    lines.push(padRight((entry.carrier || "").slice(0, 28), 28) + " " +
+      padRight(entry.mc.slice(0, 10), 10) + " " + padRight(entry.operationType.slice(0, 10), 10) + " " +
+      padRight(entry.verdict, 8) + " " + padLeft(entry.errors, 6) + " " + padLeft(entry.warnings, 8));
+  });
+  if (findings.length === 0) { lines.push(""); lines.push("All carriers clean."); }
+  return lines.join("\n") + "\n";
+};
+</script>
+<script>
+var SAMPLE = `carrier,mc_number,operation_type,unsafe_driving,hos_compliance,crash_indicator,vehicle_maintenance,driver_fitness,controlled_substances,hazmat_compliance,safety_rating,inspections,oos_rate,crashes,snapshot_date
+Blue Ridge Freight,MC123456,general,72,40,30,55,20,10,,Satisfactory,42,12.5,1,2026-11-01
+Lone Star Logistics,MC234567,general,30,81,20,45,15,5,,Conditional,38,18.0,0,2026-11-01
+Gulf Coast Carriers,MC345678,hazmat,55,45,61,70,30,25,78,Satisfactory,55,24.0,2,2026-11-01
+Sunshine State Tours,MC456789,passenger,52,48,30,66,40,12,,Satisfactory,28,9.0,0,2026-11-01
+Mountain West Transport,MC567890,general,20,15,10,25,12,8,,Unsatisfactory,60,31.5,3,2026-11-01
+Prairie Hauling Co,MC678901,general,64.9,30,20,79.9,10,5,,Satisfactory,33,20.0,0,2026-11-01
+Desert Line Freight,MC789012,general,65,30,20,40,10,5,,Satisfactory,21,8.0,0,2026-11-01
+River Valley Trucking,MC890123,general,30,30,20,80,10,5,,Satisfactory,19,5.0,0,2026-11-01
+Bay Area Express,MC901234,general,25,20,15,30,10,5,,Satisfactory,3,6.0,0,2026-11-01
+Cascade Freight Lines,MC112233,general,20,15,10,25,10,5,,Satisfactory,0,0.0,0,2026-11-01
+Heartland Carriers,MC223344,general,40,35,25,30,15,5,,Satisfactory,24,22.0,1,2026-11-01
+Coastal Reefer Co,MC334455,hazmat,60,30,20,40,10,5,60,Satisfactory,30,10.0,0,2026-11-01
+Empire State Movers,MC445566,passenger,50,30,20,65,10,5,,Satisfactory,26,7.5,0,2026-11-01
+Volunteer State Freight,MC556677,general,105,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Palmetto Transport,MC667788,general,abc,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Buckeye Freight,MC778899,general,30,30,20,40,10,5,,Maybe,18,5.0,0,2026-11-01
+Badger State Lines,MC889900,general,30,30,20,40,10,5,,Satisfactory,-2,5.0,0,2026-11-01
+Sooner Freight,MC990011,general,30,30,20,40,10,5,,Satisfactory,18,101,0,2026-11-01
+Hawkeye Transport,MC101112,general,30,30,20,40,10,5,,Satisfactory,18,5.0,-1,2026-11-01
+Show-Me Carriers,MC121314,refrigerated,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Blue Ridge Freight,MC123456,general,30,30,20,40,10,5,,Satisfactory,20,5.0,0,2026-11-01
+Tar Heel Trucking,MC131415,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2027-01-15
+Peach State Logistics,MC141516,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-07-01
+BADROW,1,2
+No MC Carrier,,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Silver State Freight,MC151617,general,30,30,20,40,10,5,,Satisfactory,5,5.0,0,2026-11-01
+Keystone Freight,MC161718,general,,,,,,,,Satisfactory,12,4.0,0,2026-11-01
+Magnolia Transport,MC181920,general,30,30,20,40,10,5,,Not Rated,22,3.0,0,2026-11-01
+`;
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var lastReport = "";
+function readFileInto(el, input) {
+  input.addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { el.value = String(reader.result || ""); };
+    reader.readAsText(f);
+  });
+}
+readFileInto(inputEl, document.getElementById("file"));
+document.getElementById("sample").addEventListener("click", function () {
+  inputEl.value = SAMPLE;
+});
+document.getElementById("run").addEventListener("click", function () {
+  var options = {
+    oosLimit: document.getElementById("opt-oos").value,
+    minInspections: document.getElementById("opt-mininsp").value,
+    staleDays: document.getElementById("opt-stale").value,
+    asOf: document.getElementById("opt-asof").value
+  };
+  try {
+    lastReport = window.runTool(inputEl.value, options);
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+});
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = "carrier-safety-report.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+</script>
+</body>
+</html>

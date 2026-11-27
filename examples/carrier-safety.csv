@@ -1,0 +1,29 @@
+carrier,mc_number,operation_type,unsafe_driving,hos_compliance,crash_indicator,vehicle_maintenance,driver_fitness,controlled_substances,hazmat_compliance,safety_rating,inspections,oos_rate,crashes,snapshot_date
+Blue Ridge Freight,MC123456,general,72,40,30,55,20,10,,Satisfactory,42,12.5,1,2026-11-01
+Lone Star Logistics,MC234567,general,30,81,20,45,15,5,,Conditional,38,18.0,0,2026-11-01
+Gulf Coast Carriers,MC345678,hazmat,55,45,61,70,30,25,78,Satisfactory,55,24.0,2,2026-11-01
+Sunshine State Tours,MC456789,passenger,52,48,30,66,40,12,,Satisfactory,28,9.0,0,2026-11-01
+Mountain West Transport,MC567890,general,20,15,10,25,12,8,,Unsatisfactory,60,31.5,3,2026-11-01
+Prairie Hauling Co,MC678901,general,64.9,30,20,79.9,10,5,,Satisfactory,33,20.0,0,2026-11-01
+Desert Line Freight,MC789012,general,65,30,20,40,10,5,,Satisfactory,21,8.0,0,2026-11-01
+River Valley Trucking,MC890123,general,30,30,20,80,10,5,,Satisfactory,19,5.0,0,2026-11-01
+Bay Area Express,MC901234,general,25,20,15,30,10,5,,Satisfactory,3,6.0,0,2026-11-01
+Cascade Freight Lines,MC112233,general,20,15,10,25,10,5,,Satisfactory,0,0.0,0,2026-11-01
+Heartland Carriers,MC223344,general,40,35,25,30,15,5,,Satisfactory,24,22.0,1,2026-11-01
+Coastal Reefer Co,MC334455,hazmat,60,30,20,40,10,5,60,Satisfactory,30,10.0,0,2026-11-01
+Empire State Movers,MC445566,passenger,50,30,20,65,10,5,,Satisfactory,26,7.5,0,2026-11-01
+Volunteer State Freight,MC556677,general,105,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Palmetto Transport,MC667788,general,abc,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Buckeye Freight,MC778899,general,30,30,20,40,10,5,,Maybe,18,5.0,0,2026-11-01
+Badger State Lines,MC889900,general,30,30,20,40,10,5,,Satisfactory,-2,5.0,0,2026-11-01
+Sooner Freight,MC990011,general,30,30,20,40,10,5,,Satisfactory,18,101,0,2026-11-01
+Hawkeye Transport,MC101112,general,30,30,20,40,10,5,,Satisfactory,18,5.0,-1,2026-11-01
+Show-Me Carriers,MC121314,refrigerated,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Blue Ridge Freight,MC123456,general,30,30,20,40,10,5,,Satisfactory,20,5.0,0,2026-11-01
+Tar Heel Trucking,MC131415,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2027-01-15
+Peach State Logistics,MC141516,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-07-01
+BADROW,1,2
+No MC Carrier,,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-11-01
+Silver State Freight,MC151617,general,30,30,20,40,10,5,,Satisfactory,5,5.0,0,2026-11-01
+Keystone Freight,MC161718,general,,,,,,,,Satisfactory,12,4.0,0,2026-11-01
+Magnolia Transport,MC181920,general,30,30,20,40,10,5,,Not Rated,22,3.0,0,2026-11-01

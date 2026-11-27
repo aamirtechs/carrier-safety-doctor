@@ -1,0 +1,4 @@
+carrier,mc_number,operation_type,unsafe_driving,hos_compliance,crash_indicator,vehicle_maintenance,driver_fitness,controlled_substances,hazmat_compliance,safety_rating,inspections,oos_rate,crashes,snapshot_date
+Bay Area Express,MC901234,general,25,20,15,30,10,5,,Satisfactory,3,6.0,0,2026-11-01
+Heartland Carriers,MC223344,general,40,35,25,30,15,5,,Satisfactory,24,22.0,1,2026-11-01
+Peach State Logistics,MC141516,general,30,30,20,40,10,5,,Satisfactory,18,5.0,0,2026-07-01
