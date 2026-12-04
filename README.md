@@ -386,3 +386,11 @@ The same 118 tests pass under pytest.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Highest-error carriers
+
+The text report follows the per-carrier verdicts with up to five carriers
+with errors, ordered by descending error count and then carrier name (MC
+number breaks a remaining tie). Warning-only and clean carriers are excluded.
+The table is omitted when there are no errors. The JSON report retains its
+existing fields and original verdict order.
