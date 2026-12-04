@@ -640,6 +640,19 @@ def render_text(rows, findings, summary):
                         entry["operation_type"][:10],
                         entry["verdict"], entry["errors"],
                         entry["warnings"]))
+    worst = sorted((entry for entry in summary["verdicts"]
+                    if entry["errors"] > 0),
+                   key=lambda entry: (-entry["errors"], entry["carrier"],
+                                      entry["mc"]))[:5]
+    if worst:
+        lines.append("")
+        lines.append("Carriers with the most errors:")
+        lines.append("%-28s %-10s %6s %8s"
+                     % ("carrier", "mc", "errors", "warnings"))
+        for entry in worst:
+            lines.append("%-28s %-10s %6d %8d"
+                         % (entry["carrier"][:28], entry["mc"][:10],
+                            entry["errors"], entry["warnings"]))
     if summary["findings"] == 0:
         lines.append("")
         lines.append("All carriers clean.")
