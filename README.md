@@ -396,3 +396,12 @@ one row per audited carrier. The regular text/JSON report and `--check` exit
 status still work as usual. Combine with `--out report.txt` to save both
 reports; use different paths for the CSV and regular report. An unwritable
 CSV destination returns exit code 2.
+
+
+### Highest-error carriers
+
+The text report follows the per-carrier verdicts with up to five carriers
+with errors, ordered by descending error count and then carrier name (MC
+number breaks a remaining tie). Warning-only and clean carriers are excluded.
+The table is omitted when there are no errors. The JSON report retains its
+existing fields and original verdict order.

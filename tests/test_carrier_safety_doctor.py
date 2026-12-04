@@ -836,6 +836,55 @@ class TestVerdictsExport(unittest.TestCase):
             self.assertFalse(os.path.exists(output))
 
 
+class TestWorstCarriers(unittest.TestCase):
+    def render(self, content):
+        rows, findings = audit(content)
+        entries = csd.verdicts(rows, findings)
+        summary = csd.summarize(rows, findings, entries)
+        return csd.render_text(rows, findings, summary), summary
+
+    def test_sample_top_five_order(self):
+        with open(os.path.join(EXAMPLES, "carrier-safety.csv"), encoding="utf-8") as handle:
+            text, _ = self.render(handle.read())
+        table = text.split("Carriers with the most errors:\n", 1)[1].splitlines()
+        self.assertEqual(len(table), 6)
+        expected = [("Empire State Movers", 2), ("Gulf Coast Carriers", 2),
+                    ("Lone Star Logistics", 2), ("Sunshine State Tours", 2),
+                    ("Badger State Lines", 1)]
+        for line, (name, errors) in zip(table[1:], expected):
+            self.assertTrue(line.startswith(name), line)
+            self.assertEqual(int(line.split()[-2]), errors)
+
+    def test_errors_descending_then_name_and_no_warning_only_rows(self):
+        content = (HEADER + row(carrier="Zulu", mc="MC1", unsafe="90")
+                   + row(carrier="Alpha", mc="MC2", unsafe="90")
+                   + row(carrier="Heavy", mc="MC3", unsafe="90", hos="90")
+                   + row(carrier="Warning only", mc="MC4", inspections="1")
+                   + row(carrier="Clean", mc="MC5"))
+        text, _ = self.render(content)
+        table = text.split("Carriers with the most errors:\n", 1)[1]
+        lines = table.splitlines()[1:]
+        self.assertEqual([line.split()[0] for line in lines], ["Heavy", "Alpha", "Zulu"])
+        self.assertNotIn("Warning only", table)
+        self.assertNotIn("Clean", table)
+
+    def test_empty_and_warning_only_inputs_omit_table(self):
+        for content in (HEADER, HEADER + row(), HEADER + row(inspections="1")):
+            with self.subTest(content=content):
+                text, _ = self.render(content)
+                self.assertNotIn("Carriers with the most errors:", text)
+
+    def test_rendering_does_not_change_verdicts_or_json(self):
+        rows, findings = audit(HEADER + row(carrier="Zulu", mc="MC1", unsafe="90")
+                               + row(carrier="Alpha", mc="MC2", unsafe="90"))
+        entries = csd.verdicts(rows, findings)
+        summary = csd.summarize(rows, findings, entries)
+        before = csd.render_json(rows, findings, summary)
+        csd.render_text(rows, findings, summary)
+        self.assertEqual(csd.render_json(rows, findings, summary), before)
+        self.assertEqual([item["carrier"] for item in entries], ["Zulu", "Alpha"])
+
+
 class TestExamples(unittest.TestCase):
     """The shipped example files."""
 
