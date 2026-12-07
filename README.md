@@ -398,6 +398,15 @@ reports; use different paths for the CSV and regular report. An unwritable
 CSV destination returns exit code 2.
 
 
+### Highest out-of-service rate
+
+The text summary names the carrier with the highest recorded out-of-service
+rate, including its MC number, rate and inspection count. Missing or invalid
+rates are excluded; the line is omitted when no rate is recorded. Zero is a
+recorded rate, missing inspection counts display as `n/a`, and tied rates
+retain the first input row. JSON output is unchanged.
+
+
 ### Highest-error carriers
 
 The text report follows the per-carrier verdicts with up to five carriers
