@@ -629,6 +629,15 @@ def render_text(rows, findings, summary):
                  "crashes (24 months): %s"
                  % (fmt_int(summary["total_inspections"]),
                     fmt_int(summary["total_crashes"])))
+    highest_oos = max((record for record in rows
+                       if record["oos_rate"] is not None),
+                      key=lambda record: record["oos_rate"], default=None)
+    if highest_oos is not None:
+        lines.append("Highest out-of-service rate: %s (%s): %s%%, "
+                     "%s inspections"
+                     % (highest_oos["carrier"] or highest_oos["mc"],
+                        highest_oos["mc"], fmt_percent(highest_oos["oos_rate"]),
+                        fmt_int(highest_oos["inspections"])))
     lines.append("")
     lines.append("Per-carrier verdicts:")
     lines.append("%-28s %-10s %-10s %-8s %6s %8s"

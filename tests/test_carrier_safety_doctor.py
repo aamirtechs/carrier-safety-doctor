@@ -822,6 +822,49 @@ class TestCrashLimit(unittest.TestCase):
                     self.assertIn("Mountain West Transport", hits[0].message)
 
 
+class TestHighestOutOfServiceRate(unittest.TestCase):
+    def render(self, content):
+        rows, findings = audit(content)
+        summary = csd.summarize(rows, findings, csd.verdicts(rows, findings))
+        return csd.render_text(rows, findings, summary)
+
+    def test_sample_names_highest_rate_and_inspections(self):
+        with open(os.path.join(EXAMPLES, "carrier-safety.csv"), encoding="utf-8") as handle:
+            text = self.render(handle.read())
+        self.assertIn("Highest out-of-service rate: Mountain West Transport "
+                      "(MC567890): 31.5%, 60 inspections", text)
+        self.assertEqual(text.count("Highest out-of-service rate:"), 1)
+
+    def test_missing_and_invalid_rates_omit_line(self):
+        for content in (HEADER, HEADER + row(oos=""), HEADER + row(oos="invalid")):
+            with self.subTest(content=content):
+                self.assertNotIn("Highest out-of-service rate:", self.render(content))
+
+    def test_zero_is_a_recorded_rate_and_missing_inspections_are_explicit(self):
+        text = self.render(HEADER + row(oos="0", inspections=""))
+        self.assertIn("Highest out-of-service rate: Acme Freight (MC123456): "
+                      "0%, n/a inspections", text)
+
+    def test_highest_is_selected_numerically_not_as_text(self):
+        text = self.render(HEADER + row(carrier="Lower", mc="MC1", oos="9")
+                           + row(carrier="Higher", mc="MC2", oos="31.50", inspections="60")
+                           + row(carrier="Missing", mc="MC3", oos=""))
+        self.assertIn("Highest out-of-service rate: Higher (MC2): "
+                      "31.5%, 60 inspections", text)
+
+    def test_tied_rates_keep_first_input_row(self):
+        text = self.render(HEADER + row(carrier="First", mc="MC1", oos="10")
+                           + row(carrier="Second", mc="MC2", oos="10"))
+        self.assertIn("Highest out-of-service rate: First (MC1)", text)
+
+    def test_rendering_does_not_change_json(self):
+        rows, findings = audit(HEADER + row(oos="31.5"))
+        summary = csd.summarize(rows, findings, csd.verdicts(rows, findings))
+        before = csd.render_json(rows, findings, summary)
+        csd.render_text(rows, findings, summary)
+        self.assertEqual(csd.render_json(rows, findings, summary), before)
+
+
 class TestWorstCarriers(unittest.TestCase):
     def render(self, content):
         rows, findings = audit(content)
