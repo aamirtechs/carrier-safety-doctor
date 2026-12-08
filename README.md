@@ -322,6 +322,7 @@ to a file.
 | Flag | Meaning |
 | --- | --- |
 | `--oos-limit` | An out-of-service rate above this percent is flagged (default: 20) |
+| `--crashes-limit` | Flag reportable crashes in 24 months strictly above this non-negative whole-number limit (disabled by default) |
 | `--min-inspections` | A carrier with fewer inspections than this is flagged as too thin to score (default: 5) |
 | `--stale-days` | A snapshot older than this many days is flagged as stale (default: 90) |
 | `--as-of` | Date to compare snapshot dates against, for example 2026-11-18 (default: now) |
@@ -386,6 +387,16 @@ The same 118 tests pass under pytest.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Optional crash-count threshold
+
+`--crashes-limit 2` adds a `high-crashes` error for a carrier with more than
+two reportable crashes in 24 months. Equality passes; `0` flags any positive
+count. This is an optional user-selected vetting limit, not an FMCSA threshold.
+Omitting the option preserves the existing findings. Missing or invalid crash
+counts do not produce a crash-count finding; invalid counts retain their
+existing validation error.
+
 
 ### Highest out-of-service rate
 

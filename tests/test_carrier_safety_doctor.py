@@ -759,6 +759,69 @@ class TestCli(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class TestCrashLimit(unittest.TestCase):
+    def test_limit_is_disabled_by_default(self):
+        _rows, findings = audit(HEADER + row(crashes="50"))
+        self.assertEqual(by_rule(findings, "high-crashes"), [])
+
+    def test_limit_is_strictly_exceeded(self):
+        for crashes, expected in (("1", 0), ("2", 0), ("3", 1)):
+            with self.subTest(crashes=crashes):
+                rows, findings = audit(HEADER + row(crashes=crashes),
+                                       crashes_limit=2)
+                hits = by_rule(findings, "high-crashes")
+                self.assertEqual(len(hits), expected)
+                if hits:
+                    self.assertEqual(hits[0].severity, "error")
+                    self.assertEqual(hits[0].carrier, "MC123456")
+                    self.assertEqual(csd.verdicts(rows, findings)[0]["verdict"],
+                                     "HOLD")
+
+    def test_zero_limit_allows_zero_but_flags_one(self):
+        for crashes, expected in (("0", 0), ("1", 1)):
+            with self.subTest(crashes=crashes):
+                _rows, findings = audit(HEADER + row(crashes=crashes),
+                                        crashes_limit=0)
+                self.assertEqual(len(by_rule(findings, "high-crashes")),
+                                 expected)
+
+    def test_missing_or_invalid_count_is_not_a_high_crash_finding(self):
+        for crashes in ("", "abc", "-1", "1.5"):
+            with self.subTest(crashes=crashes):
+                _rows, findings = audit(HEADER + row(crashes=crashes),
+                                        crashes_limit=0)
+                self.assertEqual(by_rule(findings, "high-crashes"), [])
+
+    def test_cli_reports_high_crashes_and_fails_check(self):
+        code, output = run_main(HEADER + row(crashes="3"),
+                               ["--crashes-limit", "2", "--check", "--json",
+                                "--as-of", "2026-11-18"])
+        self.assertEqual(code, 1)
+        report = json.loads(output)
+        self.assertEqual(report["findings"][0]["rule"], "high-crashes")
+        self.assertEqual(report["verdicts"][0]["verdict"], "HOLD")
+
+    def test_invalid_limit_is_a_usage_error(self):
+        for limit in ("-1", "1.5", "many"):
+            with self.subTest(limit=limit), self.assertRaises(SystemExit) as caught:
+                csd.build_parser().parse_args(["snapshot.csv", "--crashes-limit", limit])
+            self.assertEqual(caught.exception.code, 2)
+
+    def test_sample_thresholds(self):
+        path = os.path.join(EXAMPLES, "carrier-safety.csv")
+        for limit, total, errors in ((2, 31, 24), (3, 30, 23)):
+            with self.subTest(limit=limit):
+                rows, findings = csd.parse_csv(path, AS_OF)
+                findings.extend(csd.audit(rows, AS_OF, crashes_limit=limit))
+                summary = csd.summarize(rows, findings, csd.verdicts(rows, findings))
+                self.assertEqual(summary["findings"], total)
+                self.assertEqual(summary["errors"], errors)
+                if limit == 2:
+                    hits = by_rule(findings, "high-crashes")
+                    self.assertEqual(len(hits), 1)
+                    self.assertIn("Mountain West Transport", hits[0].message)
+
+
 class TestHighestOutOfServiceRate(unittest.TestCase):
     def render(self, content):
         rows, findings = audit(content)
