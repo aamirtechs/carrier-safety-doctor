@@ -1,5 +1,6 @@
 """Tests for carrier-safety-doctor."""
 
+import csv
 import io
 import json
 import os
@@ -757,6 +758,82 @@ class TestCli(unittest.TestCase):
         code, _out = run_main(HEADER + row(snapshot="2026-11-01"),
                               ["--as-of", "18/11/2026", "--check"])
         self.assertEqual(code, 0)
+
+
+class TestVerdictsExport(unittest.TestCase):
+    def test_sample_export_contents_and_stdout(self):
+        sample = os.path.join(EXAMPLES, "carrier-safety.csv")
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "verdicts.csv")
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                code = csd.main([sample, "--verdicts-out", output,
+                                 "--as-of", "2026-11-18", "--check"])
+            self.assertEqual(code, 1)
+            with open(output, newline="", encoding="utf-8") as handle:
+                reader = csv.DictReader(handle)
+                records = list(reader)
+                self.assertEqual(reader.fieldnames, [
+                    "carrier", "mc", "operation_type", "verdict", "errors", "warnings"])
+            self.assertEqual(len(records), 26)
+            self.assertEqual(records[0], {
+                "carrier": "Blue Ridge Freight", "mc": "MC123456",
+                "operation_type": "general", "verdict": "HOLD", "errors": "1", "warnings": "0"})
+            original = io.StringIO()
+            with redirect_stdout(original):
+                csd.main([sample, "--as-of", "2026-11-18", "--check"])
+            self.assertEqual(stdout.getvalue(), original.getvalue())
+
+    def test_csv_quotes_names_and_preserves_unicode(self):
+        # Use csv.writer to construct a valid name containing commas and quotes.
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(next(csv.reader([HEADER])))
+        values = next(csv.reader([row()]))
+        values[0] = 'Café, "Fast" Freight'
+        writer.writerow(values)
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "verdicts.csv")
+            code, _ = run_main(buffer.getvalue(), ["--verdicts-out", output,
+                                                  "--as-of", "2026-11-18"])
+            self.assertEqual(code, 0)
+            with open(output, newline="", encoding="utf-8") as handle:
+                self.assertEqual(next(csv.DictReader(handle))["carrier"], values[0])
+
+    def test_header_only_input_exports_header(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "verdicts.csv")
+            code, _ = run_main(HEADER, ["--verdicts-out", output])
+            self.assertEqual(code, 0)
+            with open(output, newline="", encoding="utf-8") as handle:
+                rows = list(csv.reader(handle))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0], [
+                "carrier", "mc", "operation_type", "verdict", "errors", "warnings"])
+
+    def test_json_and_report_file_work_with_csv_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "verdicts.csv")
+            report = os.path.join(directory, "report.json")
+            code, stdout = run_main(HEADER + row(), ["--verdicts-out", output,
+                "--out", report, "--json", "--check", "--as-of", "2026-11-18"])
+            self.assertEqual(code, 0)
+            self.assertEqual(stdout, "")
+            with open(report, encoding="utf-8") as handle:
+                self.assertEqual(json.load(handle)["verdicts"][0]["verdict"], "PASS")
+            self.assertTrue(os.path.isfile(output))
+
+    def test_export_io_error_returns_two(self):
+        with tempfile.TemporaryDirectory() as directory:
+            code, _ = run_main(HEADER + row(), ["--verdicts-out", directory])
+            self.assertEqual(code, 2)
+
+    def test_report_and_csv_cannot_overwrite_each_other(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = os.path.join(directory, "report.csv")
+            code, _ = run_main(HEADER + row(), ["--verdicts-out", output, "--out", output])
+            self.assertEqual(code, 2)
+            self.assertFalse(os.path.exists(output))
 
 
 class TestHighestOutOfServiceRate(unittest.TestCase):

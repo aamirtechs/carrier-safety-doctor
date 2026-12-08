@@ -53,6 +53,7 @@ Usage:
 import argparse
 import csv
 import json
+import os
 import sys
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
@@ -733,6 +734,8 @@ def build_parser():
                         help="exit 1 if any error is found")
     parser.add_argument("--strict", action="store_true",
                         help="with --check, also exit 1 on warnings")
+    parser.add_argument("--verdicts-out", default=None,
+                        help="write per-carrier verdicts to a CSV file")
     parser.add_argument("--out", default=None,
                         help="write the report to a file")
     return parser
@@ -763,6 +766,11 @@ def parse_as_of(text):
 def main(argv=None):
     """Run the CLI and return the exit code."""
     args = build_parser().parse_args(argv)
+    if args.out is not None and args.verdicts_out is not None \
+            and os.path.abspath(args.out) == os.path.abspath(args.verdicts_out):
+        print("error: --out and --verdicts-out must use different files",
+              file=sys.stderr)
+        return 2
     as_of = parse_as_of(args.as_of)
     if as_of is None:
         print("error: --as-of %r is not a readable date"
@@ -780,6 +788,17 @@ def main(argv=None):
                           stale_days=args.stale_days))
     entries = verdicts(rows, findings)
     summary = summarize(rows, findings, entries)
+    if args.verdicts_out is not None:
+        try:
+            with open(args.verdicts_out, "w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=[
+                    "carrier", "mc", "operation_type", "verdict", "errors", "warnings"])
+                writer.writeheader()
+                writer.writerows(entries)
+        except OSError as exc:
+            print("error: cannot write %s: %s" % (args.verdicts_out, exc),
+                  file=sys.stderr)
+            return 2
     if args.json:
         report = render_json(rows, findings, summary)
     else:
