@@ -329,6 +329,7 @@ to a file.
 | `--json` | Emit JSON instead of text |
 | `--check` | Exit 1 if any error is found |
 | `--strict` | With --check, also exit 1 on warnings |
+| `--verdicts-out` | Write carrier, mc, operation_type, verdict, errors and warnings to a UTF-8 CSV file |
 | `--out` | Write the report to a file |
 
 ## Edge cases
@@ -396,6 +397,16 @@ count. This is an optional user-selected vetting limit, not an FMCSA threshold.
 Omitting the option preserves the existing findings. Missing or invalid crash
 counts do not produce a crash-count finding; invalid counts retain their
 existing validation error.
+
+
+### Export verdicts to a spreadsheet
+
+Use `--verdicts-out verdicts.csv` to export the per-carrier verdict table.
+The CSV contains `carrier,mc,operation_type,verdict,errors,warnings`, with
+one row per audited carrier. The regular text/JSON report and `--check` exit
+status still work as usual. Combine with `--out report.txt` to save both
+reports; use different paths for the CSV and regular report. An unwritable
+CSV destination returns exit code 2.
 
 
 ### Highest out-of-service rate
